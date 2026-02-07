@@ -1,0 +1,127 @@
+{% extends "base.html" %}
+{% block title %}Dashboard{% endblock %}
+{% block page_title %}Dashboard{% endblock %}
+{% block page_subtitle %}Snapshot of stock + sales{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-12 col-md-6 col-xl-3">
+    <div class="card p-3">
+      <div class="smallmuted">Active Products</div>
+      <div class="fs-3 fw-bold" id="kpiProducts">—</div>
+    </div>
+  </div>
+  <div class="col-12 col-md-6 col-xl-3">
+    <div class="card p-3">
+      <div class="smallmuted">Active Variants (SKUs)</div>
+      <div class="fs-3 fw-bold" id="kpiVariants">—</div>
+    </div>
+  </div>
+  <div class="col-12 col-md-6 col-xl-3">
+    <div class="card p-3">
+      <div class="smallmuted">Total On-hand (units)</div>
+      <div class="fs-3 fw-bold" id="kpiOnHand">—</div>
+    </div>
+  </div>
+  <div class="col-12 col-md-6 col-xl-3">
+    <div class="card p-3">
+      <div class="smallmuted">Sales (last 7 days)</div>
+      <div class="fs-3 fw-bold" id="kpiSales7">—</div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-7">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <div class="fw-semibold">Low stock (below reorder point)</div>
+        <a class="btn btn-sm btn-outline-secondary" href="/stock">View stock</a>
+      </div>
+      <div class="table-responsive mt-2">
+        <table class="table table-sm align-middle">
+          <thead>
+            <tr>
+              <th>SKU</th>
+              <th>Product</th>
+              <th>Variant</th>
+              <th class="text-end">On-hand</th>
+              <th class="text-end">Reorder</th>
+            </tr>
+          </thead>
+          <tbody id="lowStockTbody">
+            <tr><td colspan="5" class="smallmuted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-5">
+    <div class="card p-3">
+      <div class="d-flex justify-content-between align-items-center">
+        <div class="fw-semibold">Recent sales</div>
+        <a class="btn btn-sm btn-outline-secondary" href="/sales">View sales</a>
+      </div>
+      <div class="table-responsive mt-2">
+        <table class="table table-sm align-middle">
+          <thead>
+            <tr>
+              <th>Date</th>
+              <th>SKU</th>
+              <th class="text-end">Qty</th>
+              <th class="text-end">Total</th>
+            </tr>
+          </thead>
+          <tbody id="recentSalesTbody">
+            <tr><td colspan="4" class="smallmuted">Loading…</td></tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  document.addEventListener("DOMContentLoaded", async () => {
+    // GET /api/dashboard -> { kpis:{...}, low_stock:[...], recent_sales:[...] }
+    const data = await apiGet("/api/dashboard");
+
+    if (!data) return;
+
+    setText("kpiProducts", data?.kpis?.active_products ?? "—");
+    setText("kpiVariants", data?.kpis?.active_variants ?? "—");
+    setText("kpiOnHand", data?.kpis?.on_hand_units ?? "—");
+    setText("kpiSales7", data?.kpis?.sales_last_7_days ?? "—");
+
+    // Low stock table
+    const low = Array.isArray(data.low_stock) ? data.low_stock : [];
+    const lowBody = document.getElementById("lowStockTbody");
+    lowBody.innerHTML = low.length
+      ? low.map(r => `
+        <tr>
+          <td class="mono">${escapeHtml(r.sku)}</td>
+          <td>${escapeHtml(r.product_name)}</td>
+          <td>${escapeHtml(r.variant_label || "")}</td>
+          <td class="text-end">${r.on_hand}</td>
+          <td class="text-end">${r.reorder_point}</td>
+        </tr>
+      `).join("")
+      : `<tr><td colspan="5" class="smallmuted">No low stock items 🎉</td></tr>`;
+
+    // Recent sales table
+    const sales = Array.isArray(data.recent_sales) ? data.recent_sales : [];
+    const salesBody = document.getElementById("recentSalesTbody");
+    salesBody.innerHTML = sales.length
+      ? sales.map(r => `
+        <tr>
+          <td class="smallmuted">${escapeHtml(r.occurred_at)}</td>
+          <td class="mono">${escapeHtml(r.sku)}</td>
+          <td class="text-end">${r.qty}</td>
+          <td class="text-end">${Number(r.total_amount ?? 0).toFixed(2)}</td>
+        </tr>
+      `).join("")
+      : `<tr><td colspan="4" class="smallmuted">No sales yet.</td></tr>`;
+  });
+</script>
+{% endblock %}

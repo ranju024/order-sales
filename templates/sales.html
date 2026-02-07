@@ -1,0 +1,144 @@
+{% extends "base.html" %}
+{% block title %}Sales{% endblock %}
+{% block page_title %}Show Sales{% endblock %}
+{% block page_subtitle %}Sales records + totals{% endblock %}
+
+{% block top_actions %}
+<a class="btn btn-primary" href="/orders/new">Create order</a>
+{% endblock %}
+
+{% block content %}
+<div class="card p-3">
+  <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    <div class="fw-semibold">Sales</div>
+
+    <div class="d-flex gap-2 align-items-center flex-wrap">
+      <select class="form-select" id="status" style="max-width: 180px;">
+        <option value="">All statuses</option>
+        <option value="CREATED">CREATED</option>
+        <option value="SHIPPED">SHIPPED</option>
+        <option value="DELIVERED">DELIVERED</option>
+        <option value="CANCELLED">CANCELLED</option>
+      </select>
+
+      <input class="form-control" id="q" placeholder="Search SKU/phone/name…" style="max-width: 240px;">
+      <button class="btn btn-outline-secondary" id="refresh">Refresh</button>
+    </div>
+  </div>
+
+  <div class="row g-2 mt-1">
+    <div class="col-12 col-md-4">
+      <div class="alert alert-light border mb-0">
+        <div class="smallmuted">Total revenue (filtered)</div>
+        <div class="fs-5 fw-bold" id="sumRevenue">—</div>
+      </div>
+    </div>
+    <div class="col-12 col-md-4">
+      <div class="alert alert-light border mb-0">
+        <div class="smallmuted">Total qty (filtered)</div>
+        <div class="fs-5 fw-bold" id="sumQty">—</div>
+      </div>
+    </div>
+    <div class="col-12 col-md-4">
+      <div class="alert alert-light border mb-0">
+        <div class="smallmuted">Count (filtered)</div>
+        <div class="fs-5 fw-bold" id="sumCount">—</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="table-responsive mt-2">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th>ID</th>
+          <th>Occurred</th>
+          <th>Status</th>
+          <th>SKU</th>
+          <th class="text-end">Qty</th>
+          <th class="text-end">Total</th>
+          <th>Customer</th>
+          <th>Phone</th>
+        </tr>
+      </thead>
+      <tbody id="salesTbody">
+        <tr><td colspan="8" class="smallmuted">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function recStatusBadge(s) {
+    const map = {
+      CREATED: "secondary",
+      SHIPPED: "info",
+      DELIVERED: "success",
+      CANCELLED: "danger",
+    };
+    const cls = map[s] || "secondary";
+    return `<span class="badge text-bg-${cls}">${escapeHtml(s || "")}</span>`;
+  }
+
+  function renderSales(rows) {
+    const body = document.getElementById("salesTbody");
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="8" class="smallmuted">No sales.</td></tr>`;
+    } else {
+      body.innerHTML = rows.map(r => `
+        <tr>
+          <td class="mono">${r.id}</td>
+          <td class="smallmuted">${escapeHtml(r.occurred_at || "")}</td>
+          <td>${recStatusBadge(r.status)}</td>
+          <td class="mono">${escapeHtml(r.sku || "")}</td>
+          <td class="text-end">${Number(r.qty ?? 0)}</td>
+          <td class="text-end">${Number(r.total_amount ?? 0).toFixed(2)}</td>
+          <td>${escapeHtml(r.name || "")}</td>
+          <td class="mono">${escapeHtml(r.phone || "")}</td>
+        </tr>
+      `).join("");
+    }
+
+    const revenue = rows.reduce((a,r) => a + Number(r.total_amount ?? 0), 0);
+    const qty = rows.reduce((a,r) => a + Number(r.qty ?? 0), 0);
+
+    setText("sumRevenue", revenue.toFixed(2));
+    setText("sumQty", qty);
+    setText("sumCount", rows.length);
+  }
+
+  function applyFilter() {
+    const q = (document.getElementById("q").value || "").toLowerCase().trim();
+    const status = (document.getElementById("status").value || "").trim();
+    const all = Array.isArray(window.__sales) ? window.__sales : [];
+    let rows = all;
+
+    if (status) rows = rows.filter(r => (r.status || "") === status);
+    if (q) {
+      rows = rows.filter(r =>
+        (r.sku || "").toLowerCase().includes(q) ||
+        (r.phone || "").toLowerCase().includes(q) ||
+        (r.name || "").toLowerCase().includes(q)
+      );
+    }
+    renderSales(rows);
+  }
+
+  async function loadSales() {
+    // GET /api/sales -> { sales:[...] }
+    const data = await apiGet("/api/sales");
+    if (!data) return;
+    window.__sales = Array.isArray(data.sales) ? data.sales : [];
+    applyFilter();
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    document.getElementById("refresh").addEventListener("click", loadSales);
+    document.getElementById("q").addEventListener("input", applyFilter);
+    document.getElementById("status").addEventListener("change", applyFilter);
+    await loadSales();
+  });
+</script>
+{% endblock %}

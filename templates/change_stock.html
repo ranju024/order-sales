@@ -1,0 +1,234 @@
+{% extends "base.html" %}
+{% block title %}Stock{% endblock %}
+{% block page_title %}Stock Adjustment{% endblock %}
+{% block page_subtitle %}Computed from stock_movements ledger{% endblock %}
+
+{% block top_actions %}
+<a class="btn btn-outline-secondary" href="/products">Manage SKUs</a>
+<a class="btn btn-outline-primary" href="/stock">Refresh</a>
+{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+  <div class="col-12 col-lg-7">
+    <div class="card p-3">
+
+      {% if error %}
+        <div class="alert alert-danger mb-3">{{ error }}</div>
+      {% endif %}
+      {% if success %}
+        <div class="alert alert-success mb-3">{{ success }}</div>
+      {% endif %}
+
+      <form class="mt-1" method="POST" action="/stock/adjust">
+        <div class="row g-3">
+
+          <!-- Nested dropdowns -->
+          <div class="col-12">
+            <label class="form-label">Product</label>
+            <select class="form-select" id="productSelect" name="product_id" required>
+              <option value="">Select product…</option>
+              {% for p in products %}
+                <option value="{{ p.id }}"
+                  {% if form.product_id and (form.product_id|string)==(p.id|string) %}selected{% endif %}>
+                  {{ p.name }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">Size</label>
+            <select class="form-select" id="sizeSelect" name="size" required disabled>
+              <option value="">Select size…</option>
+            </select>
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">Weight</label>
+            <select class="form-select" id="weightSelect" name="weight" required disabled>
+              <option value="">Select weight…</option>
+            </select>
+          </div>
+
+          <!-- Display current stock -->
+          <div class="col-12">
+            <div class="border rounded p-2 bg-light">
+              <div class="d-flex justify-content-between flex-wrap gap-2">
+                <div>
+                  <div class="small text-muted">Selected SKU</div>
+                  <div class="fw-semibold" id="skuPreview">—</div>
+                </div>
+                <div>
+                  <div class="small text-muted">Current Stock</div>
+                  <div class="fw-semibold" id="stockPreview">—</div>
+                </div>
+                <div>
+                  <div class="small text-muted">Status</div>
+                  <div class="fw-semibold" id="statusPreview">—</div>
+                </div>
+              </div>
+              <div class="small text-muted mt-1">
+                Stock preview updates after you select product + size + weight.
+              </div>
+            </div>
+          </div>
+
+          <!-- CLI fields -->
+          <div class="col-12 col-md-6">
+            <label class="form-label">qty_delta (+in / -out)</label>
+            <input type="number" class="form-control" name="qty_delta" value="{{ form.qty_delta or '' }}" required />
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">Reason</label>
+            <select class="form-select" name="reason" id="reasonSelect" required>
+              {% set r = (form.reason or '')|upper %}
+              <option value="" {% if r=='' %}selected{% endif %}>Select…</option>
+              <option value="PURCHASE_IN" {% if r=='PURCHASE_IN' %}selected{% endif %}>PURCHASE_IN</option>
+              <option value="RETURN_IN" {% if r=='RETURN_IN' %}selected{% endif %}>RETURN_IN</option>
+              <option value="DAMAGED_OUT" {% if r=='DAMAGED_OUT' %}selected{% endif %}>DAMAGED_OUT</option>
+              <option value="ADJUSTMENT_IN" {% if r=='ADJUSTMENT_IN' %}selected{% endif %}>ADJUSTMENT_IN</option>
+              <option value="ADJUSTMENT_OUT" {% if r=='ADJUSTMENT_OUT' %}selected{% endif %}>ADJUSTMENT_OUT</option>
+            </select>
+            <div class="form-text">SALES_* is blocked here (must go through Sales menu).</div>
+          </div>
+
+          <div class="col-12" id="batchCostWrap" style="display:none;">
+            <label class="form-label">Batch cost TOTAL (required for PURCHASE_IN)</label>
+            <input type="number" step="0.01" min="0" class="form-control" name="batch_cost"
+                   value="{{ form.batch_cost or '' }}" placeholder="e.g. 2500.00" />
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">occurred_at (ISO, blank = now)</label>
+            <input type="text" class="form-control" name="occurred_at"
+                   value="{{ form.occurred_at or '' }}" placeholder="2026-01-25T11:00:00" />
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">created_by (optional)</label>
+            <input type="text" class="form-control" name="created_by"
+                   value="{{ form.created_by or '' }}" placeholder="rukesh / staff name" />
+          </div>
+
+          <div class="col-12">
+            <label class="form-label">note (optional)</label>
+            <textarea class="form-control" name="note" rows="2">{{ form.note or '' }}</textarea>
+          </div>
+
+          <div class="col-12 d-flex gap-2">
+            <button class="btn btn-primary" type="submit">Save Movement</button>
+            <a class="btn btn-outline-secondary" href="/stock">Reset</a>
+          </div>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-12 col-lg-5">
+    <div class="card p-3">
+      <h6 class="mb-2">Rules</h6>
+      <ul class="mb-0 small text-muted">
+        <li>Variant must exist and be active.</li>
+        <li>Allowed reasons only.</li>
+        <li>PURCHASE_IN needs qty_delta &gt; 0 and batch_cost &gt; 0.</li>
+        <li>No negative stock.</li>
+      </ul>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  const productSelect = document.getElementById("productSelect");
+  const sizeSelect = document.getElementById("sizeSelect");
+  const weightSelect = document.getElementById("weightSelect");
+
+  const skuPreview = document.getElementById("skuPreview");
+  const stockPreview = document.getElementById("stockPreview");
+  const statusPreview = document.getElementById("statusPreview");
+
+  function resetPreview() {
+    skuPreview.textContent = "—";
+    stockPreview.textContent = "—";
+    statusPreview.textContent = "—";
+  }
+
+  async function fetchJson(url) {
+    const res = await fetch(url, { headers: { "Accept": "application/json" } });
+    if (!res.ok) throw new Error("Request failed");
+    return await res.json();
+  }
+
+  async function loadSizes(productId) {
+    sizeSelect.innerHTML = `<option value="">Select size…</option>`;
+    weightSelect.innerHTML = `<option value="">Select weight…</option>`;
+    sizeSelect.disabled = true;
+    weightSelect.disabled = true;
+    resetPreview();
+
+    if (!productId) return;
+
+    const data = await fetchJson(`/api/products/${productId}/sizes`);
+    data.sizes.forEach(s => {
+      const opt = document.createElement("option");
+      opt.value = s;
+      opt.textContent = s;
+      sizeSelect.appendChild(opt);
+    });
+    sizeSelect.disabled = false;
+  }
+
+  async function loadWeights(productId, size) {
+    weightSelect.innerHTML = `<option value="">Select weight…</option>`;
+    weightSelect.disabled = true;
+    resetPreview();
+
+    if (!productId || !size) return;
+
+    const data = await fetchJson(`/api/products/${productId}/weights?size=${encodeURIComponent(size)}`);
+    data.weights.forEach(w => {
+      const opt = document.createElement("option");
+      opt.value = w;
+      opt.textContent = w;
+      weightSelect.appendChild(opt);
+    });
+    weightSelect.disabled = false;
+  }
+
+  async function loadVariantPreview(productId, size, weight) {
+    resetPreview();
+    if (!productId || !size || !weight) return;
+
+    const data = await fetchJson(
+      `/api/variant/resolve?product_id=${encodeURIComponent(productId)}&size=${encodeURIComponent(size)}&weight=${encodeURIComponent(weight)}`
+    );
+
+    if (!data.found) {
+      skuPreview.textContent = "Not found";
+      statusPreview.textContent = "—";
+      stockPreview.textContent = "—";
+      return;
+    }
+
+    skuPreview.textContent = data.sku;
+    stockPreview.textContent = data.current_stock;
+    statusPreview.textContent = data.is_active ? "Active" : "Inactive";
+  }
+
+  // reason -> show batch cost
+  function toggleBatchCost() {
+    const reason = (document.getElementById("reasonSelect").value || "").toUpperCase();
+    document.getElementById("batchCostWrap").style.display = (reason === "PURCHASE_IN") ? "block" : "none";
+  }
+  document.getElementById("reasonSelect").addEventListener("change", toggleBatchCost);
+  toggleBatchCost();
+
+  // events
+  productSelect.addEventListener("change", () => loadSizes(productSelect.value));
+  sizeSelect.addEventListener("change", () => loadWeights(productSelect.value, sizeSelect.value));
+  weightSelect.addEventListener("change", () => loadVariantPreview(productSelect.value, sizeSelect.value, weightSelect.value));
+</script>
+{% endblock %}

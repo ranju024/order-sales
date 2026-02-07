@@ -1,0 +1,632 @@
+{% extends "base.html" %}
+{% set mode = mode or "order" %}
+
+{% block title %}{% if mode=="order" %}Create Order{% else %}Create Sale{% endif %}{% endblock %}
+{% block page_title %}{% if mode=="order" %}Create Order{% else %}Create Sale{% endif %}{% endblock %}
+{% block page_subtitle %}
+  {% if mode=="order" %}
+    Enter basics → fetch quote → then create the order
+  {% else %}
+    Creates a row in sales + a stock ledger movement
+  {% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="row g-3">
+
+  <!-- MODE TOGGLE -->
+  <div class="col-12">
+    <div class="card p-3">
+      <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div class="fw-semibold">Mode</div>
+        <div class="btn-group" role="group" aria-label="Create mode toggle">
+          <a class="btn btn-sm {% if mode=='order' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+             href="{{ url_for('create_order') }}">Create Order</a>
+          <a class="btn btn-sm {% if mode=='sale' %}btn-primary{% else %}btn-outline-primary{% endif %}"
+             href="{{ url_for('create_sales') }}">Create Sale</a>
+        </div>
+      </div>
+      <div class="smallmuted mt-2">
+        {% if mode=='order' %}
+          Quote is computed from SKU + qty + customer basics + payment mode.
+        {% else %}
+          Same form for now.
+        {% endif %}
+      </div>
+    </div>
+  </div>
+
+  <!-- LEFT: FORM -->
+  <div class="col-12 col-xl-7">
+    <div class="card p-3">
+      <div class="fw-semibold mb-2">{% if mode=="order" %}Order details{% else %}Sale details{% endif %}</div>
+
+      <form id="orderForm" class="vstack gap-2" data-mode="{{ mode }}">
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Occurred at</label>
+            <input class="form-control" type="datetime-local" name="occurred_at" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label">Status</label>
+            <select class="form-select" name="status" required>
+              <option value="CREATED">CREATED</option>
+              <option value="SHIPPED">SHIPPED</option>
+              <option value="DELIVERED">DELIVERED</option>
+              <option value="CANCELLED">CANCELLED</option>
+            </select>
+          </div>
+        </div>
+
+        <!-- <div>
+          <label class="form-label">Variant (SKU)</label>
+          <select class="form-select mono" name="variant_id" id="variantSelect" required>
+            <option value="">Loading…</option>
+          </select>
+          <div class="smallmuted mt-1" id="variantHint">—</div>
+        </div> -->
+      <div class="col-12">
+            <label class="form-label">Product</label>
+            <select class="form-select" id="productSelect" name="product_id" required>
+              <option value="">Select product…</option>
+              {% for p in products %}
+                <option value="{{ p.id }}">
+                  {{ p.name }}
+                </option>
+              {% endfor %}
+            </select>
+          </div>
+
+          <div class="col-12 col-md-6">
+            <label class="form-label">Size</label>
+            <select class="form-select" id="sizeSelect" name="size" required disabled>
+              <option value="">Select size…</option>
+            </select>
+          </div>
+
+
+          <!-- Display current stock -->
+          <div class="col-12">
+            <div class="border rounded p-2 bg-light">
+              <div class="d-flex justify-content-between flex-wrap gap-2">
+                <div>
+                  <div class="small text-muted">Selected SKU</div>
+                  <div class="fw-semibold" id="skuPreview">—</div>
+                </div>
+                <div>
+                  <div class="small text-muted">Current Stock</div>
+                  <div class="fw-semibold" id="stockPreview">—</div>
+                </div>
+                <div>
+                  <div class="small text-muted">Status</div>
+                  <div class="fw-semibold" id="statusPreview">—</div>
+                </div>
+              </div>
+              <div class="small text-muted mt-1">
+                Stock preview updates after you select product + size + weight.
+              </div>
+            </div>
+          </div>
+
+        <div class="row g-2">
+            <div class="col-6">
+                <label class="form-label">Quantity</label>
+                <input class="form-control" type="number" min="1" step="1" name="qty" required />
+            </div>
+            <div class="col-6">
+                <label class="form-label" id="weightPerUnitInput">Weight per unit</label>
+                <input class="form-control" type="number" min="0" step="0.001" name='weight_per_unit' id="weight_per_unit" required />
+                <div class="smallmuted mt-1">Use kg (recommended) or be consistent everywhere.</div>
+            </div>
+        </div>
+
+
+        <hr class="my-2">
+
+        <div class="fw-semibold">Customer</div>
+
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Name</label>
+            <input class="form-control" name="name" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label">Phone</label>
+            <input class="form-control" name="phone" required />
+          </div>
+        </div>
+
+        <div>
+          <label class="form-label">Address</label>
+          <input class="form-control" name="address" required />
+        </div>
+        <hr class="my-2">
+{% if mode=="order" %}
+<div class="fw-semibold">Area</div>
+
+<div class="row g-2">
+  <div class="col-6">
+    <label class="form-label">City</label>
+    <select class="form-select" name="city_id" id="citySelect" required>
+      <option value="">Loading…</option>
+    </select>
+  </div>
+
+  <div class="col-6">
+    <label class="form-label">Zone</label>
+    <select class="form-select" name="zone_id" id="zoneSelect" required disabled>
+      <option value="">Select city first…</option>
+    </select>
+  </div>
+</div>
+{% endif %}
+        <hr class="my-2">
+
+        <div class="fw-semibold">Payments</div>
+
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Mode of payment</label>
+            <select class="form-select" name="mode_of_payment" required>
+              <option value="COD">COD</option>
+              <option value="BANK">BANK</option>
+              <option value="WALLET">WALLET</option>
+              <option value="CASH">CASH</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="col-6">
+            <label class="form-label">Paid to</label>
+            <input class="form-control" name="paid_to" required />
+          </div>
+        </div>
+
+        <!-- Only these 2 are required by your spec -->
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Initial payment</label>
+            <input class="form-control" type="number" step="0.01" min="0" name="initial_payment" value="0" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label">Total payment (customer pays)</label>
+            <input class="form-control" type="number" step="0.01" min="0" name="total_amount" value="0" required />
+          </div>
+        </div>
+
+        <!-- Hidden fields filled from quote response -->
+        <input type="hidden" name="delivery_fee" />
+        <input type="hidden" name="cod_fee" />
+        <input type="hidden" name="additional_charge" />
+        <input type="hidden" name="discount" />
+        <input type="hidden" name="promo_discount" />
+        <input type="hidden" name="total_cost" />
+
+        <div class="row g-2">
+          <div class="col-6">
+            <label class="form-label">Delivered by</label>
+            <input class="form-control" name="delivered_by" required />
+          </div>
+          <div class="col-6">
+            <label class="form-label">Note</label>
+            <input class="form-control" name="note" />
+          </div>
+        </div>
+  {% if mode=='order' %}
+      </div>
+        <div class="d-flex gap-2 mt-2">
+          <button type="button" class="btn btn-outline-primary" id="btnQuote">
+            Get Quote
+          </button>
+   {% endif %}
+          <button class="btn btn-primary" id="btnCreate">
+            {% if mode=="order" %}Create Order{% else %}Create Sale{% endif %}
+          </button>
+        </div>
+
+        <div class="smallmuted mt-1" id="quoteStatus">—</div>
+      </form>
+    </div>
+  </div>
+
+  <!-- RIGHT: QUOTE BREAKDOWN (replaces your old info card) -->
+   {% if mode=='order' %}
+  <div class="col-12 col-xl-5">
+    <div class="card p-3">
+      <div class="fw-semibold">Pricing breakdown</div>
+
+      <div class="smallmuted mt-2" id="quoteEmpty">
+        Enter SKU, qty, customer basics, and total payment — then click <span class="mono">Get Quote</span>.
+      </div>
+
+      <div id="quoteBox" class="mt-2 d-none">
+        <div class="d-flex justify-content-between">
+          <div class="smallmuted">Delivery fee</div>
+          <div class="mono" id="qDelivery">—</div>
+        </div>
+        <div class="d-flex justify-content-between">
+          <div class="smallmuted">COD fee</div>
+          <div class="mono" id="qCod">—</div>
+        </div>
+        <div class="d-flex justify-content-between">
+          <div class="smallmuted">Additional charge</div>
+          <div class="mono" id="qAdd">—</div>
+        </div>
+        <div class="d-flex justify-content-between">
+          <div class="smallmuted">Discount</div>
+          <div class="mono" id="qDiscount">—</div>
+        </div>
+        <div class="d-flex justify-content-between">
+          <div class="smallmuted">Promo discount</div>
+          <div class="mono" id="qPromo">—</div>
+        </div>
+
+        <hr class="my-2">
+
+        <div class="d-flex justify-content-between align-items-center">
+          <div class="fw-semibold">Total cost</div>
+          <div class="mono fw-semibold" id="qTotal">—</div>
+        </div>
+
+        <div class="alert alert-warning mt-2 mb-0" id="quoteWarn" style="display:none;"></div>
+      </div>
+    </div>
+  </div>
+  {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    document.getElementById("btnCreate").addEventListener("click", async () => {
+  const form = document.getElementById("orderForm");
+  const payload = getQuotePayloadFromForm(form);
+  const res = await apiPost("/api/create_order", payload);
+
+  if (res) {
+    showGlobalAlert("success", "Order created successfully");
+    form.reset();
+  }
+});
+
+async function loadCities() {
+  // GET /api/cities -> { cities: [{id,name}] }
+  const res = await apiGet("/api/cities");
+  if (!res) return;
+
+  const cities = Array.isArray(res.data) ? res.data : [];
+  const citySel = document.getElementById("citySelect");
+
+  citySel.innerHTML = `<option value="">Select city…</option>` + cities.map(c =>
+    `<option value="${c.city_id}">${escapeHtml(c.city_name || "")}</option>`
+  ).join("");
+
+  citySel.addEventListener("change", async () => {
+    const cityId = Number(citySel.value);
+
+    // reset zones
+    const zoneSel = document.getElementById("zoneSelect");
+    zoneSel.disabled = true;
+    zoneSel.innerHTML = `<option value="">Loading zones…</option>`;
+
+    if (!cityId) {
+      zoneSel.innerHTML = `<option value="">Select city first…</option>`;
+      scheduleQuote();
+      return;
+    }
+
+    await loadZonesForCity(cityId);
+    scheduleQuote(); // delivery fees usually depend on city/zone
+  });
+}
+
+async function loadZonesForCity(cityId) {
+  // GET /api/zones?city_id=123 -> { zones: [{id,name}] }
+  const res = await apiGet(`/api/zones?city_id=${encodeURIComponent(cityId)}`);
+  const zoneSel = document.getElementById("zoneSelect");
+
+  if (!res) {
+    zoneSel.disabled = true;
+    zoneSel.innerHTML = `<option value="">Failed to load zones</option>`;
+    return;
+  }
+
+  const zones = Array.isArray(res.data) ? res.data : [];
+  zoneSel.innerHTML = `<option value="">Select zone…</option>` + zones.map(z =>
+    `<option value="${z.zone_id}">${escapeHtml(z.zone_name || "")}</option>`
+  ).join("");
+
+  zoneSel.disabled = zones.length === 0;
+
+  zoneSel.addEventListener("change", () => {
+    scheduleQuote();
+  });
+}
+
+  function nowLocalForDatetimeInput() {
+    const d = new Date();
+    const pad = n => String(n).padStart(2,"0");
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+
+  function fmtMoney(n) {
+    if (n === null || n === undefined || Number.isNaN(Number(n))) return "—";
+    return Number(n).toFixed(2);
+  }
+
+  function setQuoteStatus(text, type="muted") {
+    const el = document.getElementById("quoteStatus");
+    el.textContent = text;
+    el.className = type === "danger" ? "text-danger small" :
+                   type === "success" ? "text-success small" : "smallmuted";
+  }
+
+  function setHidden(name, val) {
+    const inp = document.querySelector(`input[name="${name}"]`);
+    if (inp) inp.value = (val === null || val === undefined) ? "" : String(val);
+  }
+
+  function showQuoteUI(q) {
+    document.getElementById("quoteEmpty").classList.add("d-none");
+    document.getElementById("quoteBox").classList.remove("d-none");
+
+    document.getElementById("qDelivery").textContent = fmtMoney(q.delivery_fee);
+    document.getElementById("qCod").textContent      = fmtMoney(q.cod_fee);
+    document.getElementById("qAdd").textContent      = fmtMoney(q.additional_charge);
+    document.getElementById("qDiscount").textContent = fmtMoney(q.discount);
+    document.getElementById("qPromo").textContent    = fmtMoney(q.promo_discount);
+    document.getElementById("qTotal").textContent    = fmtMoney(q.total_cost);
+
+    // store into hidden fields for final submit
+    setHidden("delivery_fee", q.delivery_fee);
+    setHidden("cod_fee", q.cod_fee);
+    setHidden("additional_charge", q.additional_charge);
+    setHidden("discount", q.discount);
+    setHidden("promo_discount", q.promo_discount);
+    setHidden("total_cost", q.total_cost);
+
+    // optional warning from backend
+    const warn = document.getElementById("quoteWarn");
+    if (q.warning) {
+      warn.style.display = "block";
+      warn.textContent = q.warning;
+    } else {
+      warn.style.display = "none";
+      warn.textContent = "";
+    }
+  }
+
+async function loadVariantsForSelect() {
+  const sel = document.getElementById("productSelect");
+  const sizeSelect = document.getElementById("sizeSelect");
+  const weightInput = document.getElementById("weight_per_unit");
+
+  let currentProductId = null; // keep productId accessible to both listeners
+
+  sel.addEventListener("change", async () => {
+    const opt = sel.options[sel.selectedIndex];
+    currentProductId =opt.value;
+    
+    // reset sizeSelect
+    sizeSelect.innerHTML = "";
+    sizeSelect.disabled = true;
+
+    if (!currentProductId) return;
+    console.log(currentProductId)
+    const data = await apiGet(`/api/products/${currentProductId}/sizes`);
+   data.variants.forEach(v => {
+  const option = document.createElement("option");
+  option.value = v.size;
+  option.textContent = v.size;
+  option.dataset.weight_per_unit = v.weight;
+  console.log(v.size,v.weight)
+  sizeSelect.appendChild(option);
+  const opt = sizeSelect.options[sizeSelect.selectedIndex];
+    const w = opt?.dataset?.weight_per_unit || "—";
+    
+    console.log(w);
+
+    if (w && weightInput) {
+      weightInput.value = w; }
+});
+    sizeSelect.disabled = false;
+  sizeSelect.addEventListener("change", async () => {
+   const opt = sizeSelect.options[sizeSelect.selectedIndex];
+    const w = opt?.dataset?.weight_per_unit || "—";
+    
+    console.log(w);
+
+    if (w && weightInput) {
+      weightInput.value = w; }
+  });
+    // scheduleQuote(); // recalc quote when sku changes
+  });
+
+ 
+    // auto-fill from variant
+    
+  
+}
+  function getQuotePayloadFromForm(form) {
+    const payload = formToJson(form);
+
+    // required by your spec:
+    payload.variant_id = Number(payload.variant_id);
+    payload.qty = Number(payload.qty);
+    payload.initial_payment = Number(payload.initial_payment);
+    payload.total_amount = Number(payload.total_amount);
+
+    const sel = document.getElementById("variantSelect");
+    const opt = sel.options[sel.selectedIndex];
+    payload.sku = opt?.dataset?.sku || "";
+
+    // keep only fields you said should trigger quote
+    payload.weight_per_unit = Number(payload.weight_per_unit);
+    payload.city_id = Number(payload.city_id);
+    payload.zone_id = Number(payload.zone_id);
+
+    return {
+  occurred_at:payload.occurred_at,
+  status:payload.status,
+  delivered_by:payload.delivered_by,
+  paid_to:payload.paid_to,
+  variant_id: payload.variant_id,
+  sku: payload.sku,
+  qty: payload.qty,
+  weight_per_unit: payload.weight_per_unit,
+  name: payload.name,
+  phone: payload.phone,
+  address: payload.address,
+  city_id: payload.city_id,
+  zone_id: payload.zone_id,
+  initial_payment: payload.initial_payment,
+  final_payment:payload.total_amount-payload.initial_payment,
+  total_amount: payload.total_amount,
+  mode_of_payment: payload.mode_of_payment
+};
+
+  }
+
+  function validateQuotePayload(qp) {
+    if (!qp.variant_id || !qp.sku) return "Select a SKU.";
+    if (!Number.isFinite(qp.qty) || qp.qty <= 0) return "Quantity must be > 0.";
+    if (!qp.name) return "Customer name required.";
+    if (!qp.phone) return "Customer phone required.";
+    if (!qp.address) return "Customer address required.";
+    if (!Number.isFinite(qp.initial_payment) || qp.initial_payment < 0) return "Initial payment must be >= 0.";
+    if (!Number.isFinite(qp.total_amount) || qp.total_amount < 0) return "Total payment must be >= 0.";
+    console.log(qp.weight_per_unit)
+    if (!Number.isFinite(qp.weight_per_unit) || qp.weight_per_unit <= 0) return "Weight per unit must be > 0.";
+    if (!Number.isFinite(qp.city_id) || qp.city_id <= 0) return "Select a city.";
+    if (!Number.isFinite(qp.zone_id) || qp.zone_id <= 0) return "Select a zone.";
+
+
+    return null;
+  }
+
+  async function fetchQuote() {
+    const form = document.getElementById("orderForm");
+    const qp = getQuotePayloadFromForm(form);
+    const err = validateQuotePayload(qp);
+    if (err) {
+      setQuoteStatus(err, "danger");
+      return null;
+    }
+
+    setQuoteStatus("Calculating quote…");
+    // You implement this endpoint:
+    // POST /api/order_quote -> { delivery_fee,cod_fee,additional_charge,discount,promo_discount,total_cost, warning? }
+    const res = await apiPost("/api/order_quote", qp);
+
+    if (!res) {
+      setQuoteStatus("Quote failed. Check backend logs.", "danger");
+      return null;
+    }
+
+    // Normalize field names just in case
+    const q = {
+      delivery_fee: res.price ?? null,
+      cod_fee: res.cod_percentage ?? null,
+      additional_charge: res.additional_charge ?? null,
+      discount: res.discount ?? null,
+      promo_discount: res.promo_discount ?? null,
+      total_cost: res.final_price ?? res.total ?? null,
+      warning: res.warning ?? ""
+    };
+
+    showQuoteUI(q);
+    setQuoteStatus("Quote updated.", "success");
+    return q;
+  }
+
+  let quoteTimer = null;
+  // Debounced auto-quote (so you don’t spam backend on every keystroke)
+  function scheduleQuote() {
+    if (quoteTimer && "{{mode}}"=='order') clearTimeout(quoteTimer);
+    quoteTimer = setTimeout(() => { fetchQuote(); }, 500);
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    console.log("hello boletoh")
+    const occurred = document.querySelector('input[name="occurred_at"]');
+    occurred.value = nowLocalForDatetimeInput();
+    await loadVariantsForSelect();
+    var mode = "{{ mode }}";
+    if (mode=='order'){
+      
+      await loadCities();
+    // Manual quote button
+    document.getElementById("btnQuote").addEventListener("click", async () => {
+      await fetchQuote();
+    });
+
+    // Auto quote on changes for key fields
+    const autoFields = [
+      'select[name="variant_id"]',
+      'input[name="qty"]',
+      'input[name="weight_per_unit"]',
+      'input[name="name"]',
+      'input[name="phone"]',
+      'input[name="address"]',
+      'select[name="city_id"]',
+    'select[name="zone_id"]',
+      'input[name="initial_payment"]',
+      'input[name="total_amount"]',
+      'select[name="mode_of_payment"]'
+    ];
+    autoFields.forEach(sel => {
+      const el = document.querySelector(sel);
+      if (!el) return;
+      el.addEventListener("input", scheduleQuote);
+      el.addEventListener("change", scheduleQuote);
+    });
+  }
+    // Final submit: ensure you have a quote (or at least computed fields)
+    document.getElementById("orderForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+
+      // If quote fields empty, force quote first
+      const totalCostHidden = document.querySelector('input[name="total_cost"]').value;
+      if (!totalCostHidden) {
+        const q = await fetchQuote();
+        if (!q) return; // quote validation failed
+      }
+
+      const payload = formToJson(e.target);
+
+      payload.create_mode = e.target.dataset.mode || "order";
+      payload.variant_id = Number(payload.variant_id);
+      
+      // numeric conversions (including quote fields)
+      const numFields = [
+  "qty",
+  'zone_id','city_id',
+  "weight_per_unit",
+  "initial_payment","total_amount",
+  "delivery_fee","cod_fee","discount","promo_discount","additional_charge","total_cost"
+];
+
+      for (const f of numFields) {
+        if (payload[f] === "" || payload[f] == null) payload[f] = null;
+        else payload[f] = Number(payload[f]);
+      }
+
+      const sel = document.getElementById("variantSelect");
+      const opt = sel.options[sel.selectedIndex];
+      payload.sku = opt?.dataset?.sku || "";
+
+      // POST /api/sales (or /api/orders if you separate later)
+    //   const res = await apiPost("/api/sales", payload);
+    //   if (res) {
+    //     showGlobalAlert("success", `Created. Sale ID: ${res.sale_id ?? "?"}`);
+    //     e.target.reset();
+    //     occurred.value = nowLocalForDatetimeInput();
+
+    //     // reset quote UI
+    //     document.getElementById("quoteBox").classList.add("d-none");
+    //     document.getElementById("quoteEmpty").classList.remove("d-none");
+    //     setQuoteStatus("—");
+    //   }
+    });
+  });
+</script>
+{% endblock %}

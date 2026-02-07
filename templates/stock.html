@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Stock{% endblock %}
+{% block page_title %}Show Stock{% endblock %}
+{% block page_subtitle %}Computed from stock_movements ledger{% endblock %}
+
+{% block top_actions %}
+<a class="btn btn-outline-secondary" href="/products">Manage SKUs</a>
+{% endblock %}
+
+{% block content %}
+<div class="card p-3">
+  <div class="d-flex justify-content-between align-items-center gap-2 flex-wrap">
+    <div class="fw-semibold">On-hand stock by SKU</div>
+    <div class="d-flex gap-2 align-items-center">
+      <input class="form-control" id="q" placeholder="Search SKU/product…" style="max-width: 280px;">
+      <button class="btn btn-outline-secondary" id="refresh">Refresh</button>
+    </div>
+  </div>
+
+  <div class="table-responsive mt-2">
+    <table class="table table-sm align-middle">
+      <thead>
+        <tr>
+          <th>SKU</th>
+          <th>Product</th>
+          <th>Variant</th>
+          <th class="text-end">On-hand</th>
+          <th class="text-end">Reorder</th>
+          <th>Flag</th>
+        </tr>
+      </thead>
+      <tbody id="stockTbody">
+        <tr><td colspan="6" class="smallmuted">Loading…</td></tr>
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+  function renderStock(rows) {
+    const body = document.getElementById("stockTbody");
+    if (!rows.length) {
+      body.innerHTML = `<tr><td colspan="6" class="smallmuted">No data.</td></tr>`;
+      return;
+    }
+    body.innerHTML = rows.map(r => {
+      const low = Number(r.on_hand ?? 0) <= Number(r.reorder_point ?? 0);
+      return `
+        <tr>
+          <td class="mono">${escapeHtml(r.sku || "")}</td>
+          <td>${escapeHtml(r.product_name || "")}</td>
+          <td>${escapeHtml(r.variant_label || "")}</td>
+          <td class="text-end fw-semibold">${Number(r.on_hand ?? 0)}</td>
+          <td class="text-end">${Number(r.reorder_point ?? 0)}</td>
+          <td>${low ? `<span class="badge text-bg-warning">Low</span>` : `<span class="badge text-bg-success">OK</span>`}</td>
+        </tr>
+      `;
+    }).join("");
+  }
+
+  async function loadStock() {
+    // GET /api/stock -> { rows:[{sku,product_name,variant_label,on_hand,reorder_point}] }
+    const data = await apiGet("/api/stock");
+    if (!data) return;
+    window.__stock = Array.isArray(data.rows) ? data.rows : [];
+    applyFilter();
+  }
+
+  function applyFilter() {
+    const q = (document.getElementById("q").value || "").toLowerCase().trim();
+    const all = Array.isArray(window.__stock) ? window.__stock : [];
+    if (!q) return renderStock(all);
+    renderStock(all.filter(r =>
+      (r.sku || "").toLowerCase().includes(q) ||
+      (r.product_name || "").toLowerCase().includes(q)
+    ));
+  }
+
+  document.addEventListener("DOMContentLoaded", async () => {
+    document.getElementById("refresh").addEventListener("click", loadStock);
+    document.getElementById("q").addEventListener("input", applyFilter);
+    await loadStock();
+  });
+</script>
+{% endblock %}
