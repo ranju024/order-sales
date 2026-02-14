@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+{% set mode = mode or "order" %}
+
+{% block title %}
+  {{ "Create Order" if mode=="order" else "Create Sale" }}
+{% endblock %}
+
+{% block page_title %}
+  {{ "Create Order" if mode=="order" else "Create Sale" }}
+{% endblock %}
+
+{% block content %}
+
+<div class="row g-3">
+
+  <!-- MODE TOGGLE -->
+  <div class="col-12">
+    <div class="card p-3 {{ 'border-primary' if mode=='order' else 'border-success' }}">
+      <div class="d-flex justify-content-between align-items-center">
+        <div class="fw-semibold">Mode</div>
+        <div class="btn-group">
+          <a href="{{ url_for('index', mode='order') }}"
+             class="btn btn-sm {{ 'btn-primary' if mode=='order' else 'btn-outline-primary' }}">
+            Create Order
+          </a>
+          <a href="{{ url_for('index', mode='sale') }}"
+             class="btn btn-sm {{ 'btn-success' if mode=='sale' else 'btn-outline-success' }}">
+            Create Sale
+          </a>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-12 col-xl-7">
+    <div class="card p-4">
+
+      <form id="orderForm" data-mode="{{ mode }}">
+
+        <!-- BASIC INFO -->
+        <h6 class="fw-semibold mb-3">Basic Info</h6>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label">Occurred At</label>
+            <input type="datetime-local" class="form-control" name="occurred_at" required>
+          </div>
+        </div>
+
+        <!-- PRODUCT -->
+        <h6 class="fw-semibold mb-3">Product</h6>
+
+        <div class="mb-3">
+          <label class="form-label">Product</label>
+          <select class="form-select" id="productSelect" required>
+            <option value="">Select product...</option>
+            {% for p in products %}
+              <option value="{{ p.id }}">{{ p.name }}</option>
+            {% endfor %}
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Variant</label>
+          <select class="form-select" name="variant_id" id="variantSelect" disabled required>
+            <option value="">Select product first...</option>
+          </select>
+        </div>
+
+        <div class="mb-3">
+          <label class="form-label">Quantity</label>
+          <input type="number" class="form-control" name="qty" min="1" required>
+        </div>
+
+        <!-- CUSTOMER -->
+        <h6 class="fw-semibold mb-3">Customer</h6>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label">Customer Name</label>
+            <input class="form-control" name="name" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Phone</label>
+            <input class="form-control" name="phone" required>
+          </div>
+        </div>
+
+        <div class="mb-4">
+          <label class="form-label">Address</label>
+          <input class="form-control" name="address" required>
+        </div>
+
+        <!-- DELIVERY MODE -->
+        <h6 class="fw-semibold mb-3">Delivery</h6>
+
+        <div class="mb-3">
+          <label class="form-label">Delivery Mode</label>
+          <select class="form-select" name="delivery_mode" id="deliveryMode" required>
+            <option value="SELF">SELF</option>
+            <option value="INSIDE_CITY">INSIDE_CITY</option>
+            <option value="PATHAO">PATHAO</option>
+          </select>
+        </div>
+
+        <!-- DELIVERY AREA -->
+        <div id="deliveryAreaSection" style="display:none;">
+          <div class="row g-2 mb-4">
+            <div class="col-md-6">
+              <label class="form-label">City</label>
+              <select class="form-select" name="city_id" id="citySelect">
+                <option value="">Loading...</option>
+              </select>
+            </div>
+            <div class="col-md-6">
+              <label class="form-label">Zone</label>
+              <select class="form-select" name="zone_id" id="zoneSelect" disabled>
+                <option value="">Select city first...</option>
+              </select>
+            </div>
+          </div>
+        </div>
+
+        <div id="quoteSection" style="display:none;">
+          <button type="button" class="btn btn-outline-primary" id="btnQuote">
+            Get Quote
+          </button>
+        </div>
+
+        <!-- PAYMENT -->
+        <h6 class="fw-semibold mb-3">Payment</h6>
+
+        <div class="row g-2 mb-3">
+          <div class="col-md-6">
+            <label class="form-label">Mode of Payment</label>
+            <select class="form-select" name="mode_of_payment" required>
+              <option value="COD">COD</option>
+              <option value="CASH">CASH</option>
+              <option value="BANK">BANK</option>
+              <option value="WALLET">WALLET</option>
+              <option value="OTHER">OTHER</option>
+            </select>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Paid To</label>
+            <input class="form-control" name="paid_to" required>
+          </div>
+        </div>
+
+        <div class="row g-2 mb-4">
+          <div class="col-md-6">
+            <label class="form-label">Initial Payment</label>
+            <input type="number" class="form-control" name="initial_payment" min="0" required>
+          </div>
+          <div class="col-md-6">
+            <label class="form-label">Total Amount</label>
+            <input type="number" class="form-control" name="total_amount" min="0" required>
+          </div>
+        </div>
+
+        <!-- ACTION BUTTONS -->
+        <div class="d-flex gap-2">
+
+          <div id="quoteSection" style="display:none;">
+            <button type="button" class="btn btn-outline-primary" id="btnQuote">
+              Get Quote
+            </button>
+          </div>
+
+          <button class="btn btn-primary">
+            {{ "Create Order" if mode=="order" else "Create Sale" }}
+          </button>
+        </div>
+
+      </form>
+    </div>
+  </div>
+
+</div>
+
+{% endblock %}
+
+{% block script %}
+<script src="{{ url_for('static', filename='js/order.js') }}"></script>
+{% endblock %}
